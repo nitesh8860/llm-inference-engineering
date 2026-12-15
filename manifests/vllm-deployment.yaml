@@ -1,0 +1,50 @@
+# Minimal vLLM deployment + Service.
+# Pinned: vllm/vllm-openai:v0.35.0 (image tag verified on Docker Hub).
+# Validate: kubectl apply --dry-run=client -f manifests/vllm-deployment.yaml
+# Requires: NVIDIA device plugin installed (nvidia.com/gpu allocatable).
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: inference
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-opt-125m
+  namespace: inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vllm
+  template:
+    metadata:
+      labels:
+        app: vllm
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          args:
+            - --model
+            - facebook/opt-125m
+          ports:
+            - containerPort: 8000
+              name: http
+          resources:
+            limits:
+              nvidia.com/gpu: "1"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-opt-125m
+  namespace: inference
+spec:
+  selector:
+    app: vllm
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

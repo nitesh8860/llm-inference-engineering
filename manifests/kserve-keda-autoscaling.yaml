@@ -1,0 +1,51 @@
+# KServe InferenceService with KEDA autoscaling on vLLM metrics.
+# Mirrors the KServe 0.21 "Autoscaler" docs example (Qwen2.5-0.5B-Instruct),
+# scaling on vllm:num_requests_running with target 2 concurrent requests/pod.
+# Source: https://kserve.github.io/website/docs/model-serving/generative-inference/autoscaling
+#
+# Requires: KServe v0.21.0, KEDA v2.21.1, Prometheus (serverAddress below is
+# the docs' example address — change it to your cluster's Prometheus).
+# Validate: kubectl apply --dry-run=client -f manifests/kserve-keda-autoscaling.yaml
+---
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: huggingface-qwen
+  annotations:
+    serving.kserve.io/deploymentMode: "Standard"
+    serving.kserve.io/autoscalerClass: "keda"
+    serving.kserve.io/enable-prometheus-scraping: "true"
+    prometheus.io/scrape: "true"
+    prometheus.io/path: "/metrics"
+    prometheus.io/port: "8080"
+    prometheus.io/scheme: "http"
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: huggingface
+      args:
+        - --model_name=qwen
+      storageUri: "hf://Qwen/Qwen2.5-0.5B-Instruct"
+      resources:
+        limits:
+          cpu: "2"
+          memory: 6Gi
+          nvidia.com/gpu: "1"
+        requests:
+          cpu: "1"
+          memory: 4Gi
+          nvidia.com/gpu: "1"
+    minReplicas: 1
+    maxReplicas: 5
+    autoScaling:
+      metrics:
+        - type: External
+          external:
+            metric:
+              backend: "prometheus"
+              serverAddress: "http://prometheus.istio-system.svc.cluster.local:9090"
+              query: vllm:num_requests_running
+            target:
+              type: Value
+              value: "2"
